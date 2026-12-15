@@ -1,0 +1,26 @@
+import os
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import config
+
+app_config = config["app"]
+app = FastAPI(title=app_config["name"], version=app_config["version"])
+
+frontend_origin = os.getenv("FRONTEND_ORIGIN", "").strip()
+if frontend_origin:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[frontend_origin],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+
+# app.include_router(api_router)
+
+
+@app.get("/health", tags=["Health"])
+async def health_check():
+    return {"status": "healthy"}
