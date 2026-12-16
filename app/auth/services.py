@@ -1,26 +1,20 @@
-import os
-from dotenv import load_dotenv
 import requests
 from typing import Optional, Any, Dict
 import threading
 import logging
 from datetime import datetime, timedelta, timezone
-from secrets import randbelow
 from app.auth.models import OTP
 from app.auth.repositories import OTPRepository
-from app.auth.tokens import create_access_token
-from app.core.database import SessionFactory
-
-load_dotenv()
+from app.core.config import config
+from app.auth.security import create_access_token, generate_otp, hash_otp, verify_otp
+from sqlmodel import Session
 
 class BaleUserNotFoundException(Exception):
     pass
 
-
 class InvalidOTPError(Exception):
     pass
-
-class BaleService:
+class BaleSafirService:
     CACHE_TTL = 60 * 12
 
     def __init__(
@@ -29,9 +23,11 @@ class BaleService:
         username: Optional[str] = None,
         password: Optional[str] = None,
     ):
-        self.endpoint = endpoint or os.getenv("BALE_ENDPOINT", "").strip()
-        self.username = username or os.getenv("BALE_USERNAME", "").strip()
-        self.password = password or os.getenv("BALE_PASSWORD", "").strip()
+        bale_config = config["services"]["bale"]["safir"]
+
+        self.endpoint = (bale_config["endpoint"] or "").strip()
+        self.username = (bale_config["username"] or "").strip()
+        self.password = (bale_config["password"] or "").strip()
 
         self._token_cache: Dict[str, Any] = {}
         self._cache_time: Optional[datetime] = None
@@ -42,7 +38,7 @@ class BaleService:
 
     def _ensure_credentials_exist(self) -> None:
         if not all([self.endpoint, self.username, self.password]):
-            raise ValueError("missing bale service credentials in config")
+            raise ValueError("missing bale  safir service credentials in config")
 
     def _authenticate(self) -> str:
         with self._lock:
@@ -78,7 +74,6 @@ class BaleService:
                 timeout=10,
             )
             response.raise_for_status()
-            # A successful send can legitimately have an empty/non-JSON body.
             try:
                 result = response.json()
             except requests.exceptions.JSONDecodeError:
@@ -137,16 +132,25 @@ class BaleService:
 class AuthService:
     OTP_TTL = timedelta(minutes=2)
 
-    def __init__(self, bale_service: Optional[BaleService] = None):
-        self.bale_service = bale_service or BaleService()
+    def __init__(
+        self,
+        session: Session,
+        bale_service: Optional[BaleSafirService] = None,
+    ):
+        self.session = session
+        self.bale_service = bale_service
 
     def send_otp(self, phone_number: str):
-        otp = str(100_000 + randbelow(900_000))
-        result = self.bale_service.send_otp(phone_number, int(otp))
+        otp = generate_otp()
+        bale_service = self.bale_service or BaleSafirService()
+        result = bale_service.send_otp(phone_number, int(otp))
         expires_at = datetime.now(timezone.utc) + self.OTP_TTL
-        challenge = OTP(phone_number=phone_number, code=otp, expires_at=expires_at)
-        with SessionFactory() as session:
-            OTPRepository(session).replace_for_phone(challenge)
+        challenge = OTP(
+            phone_number=phone_number,
+            hashed_code=hash_otp(otp, phone_number),
+            expires_at=expires_at,
+        )
+        OTPRepository(self.session).replace_for_phone(challenge)
         return {
             "provider_result": result,
             "request_id": challenge.request_id,
@@ -155,24 +159,22 @@ class AuthService:
 
     def verify_otp(self, phone_number: str, request_id: str, code: str):
         now = datetime.now(timezone.utc)
-        with SessionFactory() as session:
-            repository = OTPRepository(session)
-            otp = repository.get_challenge(phone_number, request_id)
-            if otp is None:
-                raise InvalidOTPError
+        repository = OTPRepository(self.session)
+        otp = repository.get_challenge(phone_number, request_id)
+        if otp is None:
+            raise InvalidOTPError
 
-            expires_at = otp.expires_at
-            if expires_at.tzinfo is None:
-                expires_at = expires_at.replace(tzinfo=timezone.utc)
-            if expires_at <= now:
-                repository.remove_for_phone(phone_number)
-                raise InvalidOTPError
+        expires_at = otp.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at <= now:
+            repository.remove_for_phone(phone_number)
+            raise InvalidOTPError
 
-            if otp.code != code:
-                repository.record_failure(otp)
-                raise InvalidOTPError
+        if not verify_otp(code, phone_number, otp.hashed_code):
+            repository.record_failure(otp)
+            raise InvalidOTPError
 
-            token = create_access_token(phone_number)
-            if not repository.consume(otp, now):
-                raise InvalidOTPError
-            return token
+        if not repository.consume(otp, now):
+            raise InvalidOTPError
+        return create_access_token(phone_number)

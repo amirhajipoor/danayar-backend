@@ -28,7 +28,7 @@ class OTPRepository:
     def consume(self, otp: OTP, now: datetime) -> bool:
         statement = delete(OTP).where(
             OTP.id == otp.id,
-            OTP.code == otp.code,
+            OTP.hashed_code == otp.hashed_code,
             OTP.expires_at > now,
         )
         result = self.session.exec(statement)
