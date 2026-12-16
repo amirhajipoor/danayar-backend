@@ -1,21 +1,18 @@
 # Project guide
 
-## Architecture
+## Structure
 
-- `main.py` creates the FastAPI application, initializes database tables, registers middleware and exception handlers, and mounts API routers.
-- `app/core/` contains shared configuration, SQLModel database setup, and request logging.
-- `app/auth/` owns phone OTP flows, Bale delivery, OTP persistence, authentication messages, and access-token creation.
-- `app/users/` owns Bale user data and user persistence.
-- `app/chat/` owns chat sessions, messages, and their handlers/services/repositories.
-- `app/bot.py` starts the Bale bot and wires chat handlers; it is separate from the HTTP application.
-- `app/*/routes.py` defines HTTP endpoints, `services.py` holds use-case logic, `repositories.py` handles persistence, and `models.py` defines SQLModel tables.
+- `main.py` creates the FastAPI app and initializes the database at startup.
+- `app/bot.py` runs the Bale bot as a separate process.
+- `app/core/` contains shared configuration and database setup.
+- Each feature package owns its routes, services, repositories, models, and messages where needed.
+- `tests/` contains pytest tests; external services should be mocked.
 
-## Working rules
+## Rules
 
-- Keep code comments out of new or edited code unless the user already wrote those comments and they need to remain.
-- Keep user-facing text in the relevant `messages.py` module and return stable message keys for localization.
-- OTP verification is scoped by the `request_id` returned from `/auth/send-otp`; failed attempts are counted per challenge.
-- Every `/users` route requires a valid bearer token mapped by `User.phone_number` to a user whose `is_super_admin` flag is true.
-- Do not put secrets in source control. Authentication tokens require `JWT_SECRET_KEY` from the environment.
-- Preserve the existing service and repository boundaries; keep HTTP concerns in routes and database operations in repositories where practical.
-- Keep OTP values and credentials out of logs and error responses.
+- Keep comments out of new code unless needed to preserve existing comments.
+- Keep user-facing messages in the relevant `messages.py` and return stable message keys where practical.
+- Keep HTTP handling in routes and database access in repositories.
+- Never log OTP values, credentials, or authentication tokens.
+- Keep secrets out of source control.
+- Write proper tests, or update them, after completing a task.

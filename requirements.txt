@@ -1,0 +1,10 @@
+fastapi==0.168.0
+pydantic==2.14.4
+pytest==9.2.0
+pytest-asyncio==1.5.0
+python-dotenv==1.2.4
+python-telegram-bot==22.8
+requests==2.34.2
+sqlmodel==0.0.50
+uvicorn==0.56.0
+python-multipart==0.0.34
