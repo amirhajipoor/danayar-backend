@@ -16,7 +16,6 @@ from app.chat.handlers import (
     user_message_handler,
 )
 from app.core.config import BALE_API_BASE_URL, BALE_BOT_TOKEN
-from app.core.database import create_db
 from app.users.services import BaleService
 
 
@@ -52,7 +51,6 @@ def start_bot() -> None:
 
 
 def main() -> None:
-    create_db()
     start_bot()
 
 

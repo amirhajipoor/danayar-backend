@@ -19,19 +19,20 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Set configuration through environment variables or a local `.env` file, then start the API:
+Set configuration through environment variables or a local `.env` file, apply the database migrations, then start the API:
 
 ```bash
+alembic upgrade head
 uvicorn main:app --reload
 ```
 
-The API calls `create_db()` during startup. Run the tests with:
+The API no longer creates or alters tables on startup. Run the tests with:
 
 ```bash
 pytest
 ```
 
-Tests should mock external services so they do not send real requests to Bale.
+Tests should mock external services so they do not send real requests.
 
 ## Configuration
 
@@ -55,13 +56,29 @@ OTPs contain five digits, are stored with a `request_id` for each phone number, 
 
 ## Database
 
-SQLModel creates the tables when the API starts. `create_db()` also applies a few compatibility changes to OTP and user columns and indexes. The project does not currently use Alembic or another versioned migration tool. Move migrations into a separate deployment step before running multiple application instances concurrently.
+Alembic manages the schema. `alembic/env.py` reads `DATABASE_URL` (falling back to `app.core.config`) and uses `SQLModel.metadata` as the target for autogenerate. Migrations live in `migrations/versions/`.
+
+Apply migrations as a separate deployment step before starting the API or the bot:
+
+```bash
+alembic upgrade head
+```
+
+Create a new revision after changing SQLModel models:
+
+```bash
+alembic revision --autogenerate -m "describe change"
+```
+also list new models in `migrations/env.py`
+
+Review the generated migration before committing it. For an existing database created by the old startup `create_db()` path, make sure its schema matches the models and then mark it as current once with `alembic stamp head` instead of running the initial migration.
 
 ## Project structure
 
-- `main.py`: creates the FastAPI app, configures CORS, initializes the database, and registers API routes
+- `main.py`: creates the FastAPI app, configures CORS, and registers API routes
+- `alembic.ini`, `migrations/`: Alembic configuration and versioned schema migrations
 - `app/bot.py`: bot entry point and chat handler registration
-- `app/core/`: shared configuration and database setup
+- `app/core/`: shared configuration, database engine, and session setup
 - `app/auth/`: OTP delivery, security, and challenge persistence
 - `app/chat/`: chat logic, models, and handlers
 - `app/users/`: Bale user models and services

@@ -15,4 +15,5 @@
 - Keep HTTP handling in routes and database access in repositories.
 - Never log OTP values, credentials, or authentication tokens.
 - Keep secrets out of source control.
-- Write proper tests, or update them, after completing a task.
+- Write proper tests, or update them, after completing a task when testing needed.
+- Create a new alembic revision after changing SQLModel models using `alembic revision --autogenerate -m "describe change"` and list new models in `migrations/env.py`
