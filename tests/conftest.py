@@ -5,6 +5,7 @@ from sqlmodel import SQLModel, Session, create_engine
 from app.chat.models import ChatSession, ChatMessage
 from app.users.models import User
 from app.auth.models import OTP
+from app.rag.models import Document, QueryLog
 
 TEST_DATABASE_URL = "sqlite:///:memory:"
 
