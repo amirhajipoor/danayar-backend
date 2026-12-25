@@ -60,3 +60,5 @@ Thumbs.db
 
 # Sqlite database file
 *.db
+
+/data/qdrant/

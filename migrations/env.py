@@ -9,6 +9,7 @@ from app.auth.models import OTP  # noqa: F401
 from app.chat.models import ChatMessage, ChatSession  # noqa: F401
 from app.core.config import config as app_config
 from app.users.models import User  # noqa: F401
+from app.rag.models import Document, QueryLog
 
 config = context.config
 

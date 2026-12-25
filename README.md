@@ -34,6 +34,53 @@ pytest
 
 Tests should mock external services so they do not send real requests.
 
+## Document indexing worker
+
+After applying migrations, set `OPENAI_API_KEY` and start the worker as a separate process
+alongside the API:
+
+```bash
+python -m app.rag.worker
+```
+
+Run one worker per deployment with the same `DATABASE_URL` as the API. With SQLite,
+both processes must use the same database file. For local Qdrant, keep `QDRANT_PATH` on persistent disk;
+the worker holds the embedded Qdrant storage lock while running. Supervise the worker
+so it restarts after unexpected exits. Pending jobs survive restarts, and the worker
+requeues interrupted jobs on startup. Indexing errors mark the document as failed.
+If another process needs to query vectors directly, switch to a shared Qdrant server.
+
+`POST /rag/documents` validates and converts the upload, then returns `202 Accepted`
+and the URL to poll in the `Location` header. `GET /rag/documents/{document_id}` returns
+the current status and chunk count, plus an error key if indexing failed.
+
+## Planned production deployment
+
+Run the API and indexing worker as separate Docker Compose services built from the
+same application image. Run `alembic upgrade head` once per release before starting
+either service, and point both at the same PostgreSQL database via `DATABASE_URL`.
+
+| Service | Role |
+| --- | --- |
+| API | Run `uvicorn main:app --host 0.0.0.0`. Accept uploads and report indexing status. Connect to Qdrant once retrieval is implemented. |
+| Worker | Run `python -m app.rag.worker`. Read pending jobs from PostgreSQL and write embeddings to Qdrant. Keep one replica: startup recovery requeues jobs marked as processing. |
+| Qdrant | Run a standalone server on a private network or use a managed Qdrant cluster with restricted access. The application connects over the network. |
+
+For an initial deployment on one host, use a dedicated persistent volume mounted
+at `/qdrant/storage` for the Qdrant service. The volume lives outside the Git checkout
+and survives container replacement. Keep Qdrant ports off the public internet.
+Use TLS and API keys supplied through runtime secrets. Schedule Qdrant snapshots,
+store them off the host, and test restoring them. Choose managed Qdrant if the
+team wants the provider to handle infrastructure operations and university data
+hosting requirements allow it.
+
+Set `QDRANT_URL` to the server's HTTPS endpoint and supply `QDRANT_API_KEY` through
+runtime secrets. When the URL is set, the worker ignores `QDRANT_PATH`. Leave the
+URL blank to use embedded Qdrant for local development. Switching servers does
+not transfer existing vectors or enqueue documents already marked as indexed.
+Reindex those documents from the application database before switching retrieval
+to the new server. The embedded `data/qdrant/` directory stays local.
+
 ## Configuration
 
 | Variable | Purpose |
@@ -42,6 +89,10 @@ Tests should mock external services so they do not send real requests.
 | `APP_VERSION` | API version; defaults to `1.0.0` |
 | `APP_KEY` | Secret key used to hash OTPs; required |
 | `DATABASE_URL` | Database URL; defaults to `sqlite:///./app.db` |
+| `QDRANT_URL` | Remote Qdrant endpoint; blank enables embedded storage |
+| `QDRANT_API_KEY` | Runtime secret for authenticating to a remote Qdrant server, when required |
+| `QDRANT_PATH` | Embedded storage path; defaults to `./data/qdrant` |
+| `QDRANT_COLLECTION_NAME` | Collection name in either mode; defaults to `documents` |
 | `FRONTEND_ORIGIN` | Allowed CORS origin; optional |
 | `BALE_ENDPOINT` | Bale Safir API endpoint |
 | `BALE_USERNAME` | Bale Safir username |
