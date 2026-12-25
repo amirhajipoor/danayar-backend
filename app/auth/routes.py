@@ -19,7 +19,7 @@ from app.auth.services import (
 from app.auth.messages import message as auth_message
 from app.core.message import message as core_message
 
-auth_router = APIRouter(prefix="/auth", tags=["auth"])
+auth_router = APIRouter(prefix="/auth", tags=["Auth"])
 logger = logging.getLogger(__name__)
 
 
